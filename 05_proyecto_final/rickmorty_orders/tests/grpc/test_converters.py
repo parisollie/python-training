@@ -22,7 +22,7 @@ from rickmorty_orders.grpc.converters import (
 # ============================================
 
 
-def test_proto_to_create_order_input_convierte_campos():
+def test_proto_to_create_order_input_convierte_campos() -> None:
     """Verifica que el DTO refleja los datos del mensaje protobuf."""
     request = orders_pb2.CreateOrderRequest(
         customer_email="test@example.com",
@@ -42,7 +42,7 @@ def test_proto_to_create_order_input_convierte_campos():
     assert dto.items[1].quantity == 1
 
 
-def test_proto_to_create_order_input_con_email_invalido_falla():
+def test_proto_to_create_order_input_con_email_invalido_falla() -> None:
     """Pydantic valida el email; protobuf no. El DTO debe fallar."""
     request = orders_pb2.CreateOrderRequest(
         customer_email="esto-no-es-un-email",
@@ -58,7 +58,7 @@ def test_proto_to_create_order_input_con_email_invalido_falla():
 # ============================================
 
 
-def test_order_item_output_to_proto_preserva_campos():
+def test_order_item_output_to_proto_preserva_campos() -> None:
     dto = OrderItemOutput(
         character_id=1,
         character_name="Rick Sanchez",
@@ -109,7 +109,7 @@ def _sample_order_output() -> OrderOutput:
     )
 
 
-def test_order_output_to_proto_preserva_todos_los_campos():
+def test_order_output_to_proto_preserva_todos_los_campos() -> None:
     dto = _sample_order_output()
 
     proto = order_output_to_proto(dto)
@@ -131,7 +131,7 @@ def test_order_output_to_proto_preserva_todos_los_campos():
 # ============================================
 
 
-def test_order_outputs_to_list_proto_envuelve_lista():
+def test_order_outputs_to_list_proto_envuelve_lista() -> None:
     orders = [_sample_order_output(), _sample_order_output()]
 
     response = order_outputs_to_list_proto(orders)
@@ -141,7 +141,7 @@ def test_order_outputs_to_list_proto_envuelve_lista():
     assert response.orders[1].id == "abc-123"
 
 
-def test_order_outputs_to_list_proto_lista_vacia():
+def test_order_outputs_to_list_proto_lista_vacia() -> None:
     response = order_outputs_to_list_proto([])
 
     assert len(response.orders) == 0

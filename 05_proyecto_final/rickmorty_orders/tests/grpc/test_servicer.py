@@ -9,7 +9,7 @@ sin depender de red, SQLite ni servidor levantado.
 El context de gRPC se simula con un FakeContext que captura abort().
 """
 
-from typing import Any
+from typing import Any, NoReturn
 
 import grpc
 import pytest
@@ -43,11 +43,11 @@ class FakeContext(grpc.ServicerContext):
     def __init__(self) -> None:
         self.aborted: tuple[grpc.StatusCode, str] | None = None
 
-    def abort(self, code: grpc.StatusCode, details: str) -> None:
+    def abort(self, code: grpc.StatusCode, details: str) -> NoReturn:
         self.aborted = (code, details)
         raise _AbortError(code, details)
 
-    def abort_with_status(self, status: grpc.Status) -> None:  # pragma: no cover
+    def abort_with_status(self, status: grpc.Status) -> NoReturn:  # pragma: no cover
         raise NotImplementedError
 
     def set_trailing_metadata(self, trailing_metadata: Any) -> None:  # pragma: no cover
@@ -90,16 +90,17 @@ class FakeContext(grpc.ServicerContext):
         """No-op: el servicer no usa callbacks."""
         return False
 
-    def cancel(self) -> None:  # pragma: no cover
+    def cancel(self) -> bool:  # pragma: no cover
         """No-op: el servicer no cancela el contexto."""
+        return False
 
     def is_active(self) -> bool:  # pragma: no cover
         """El contexto siempre esta activo en tests."""
         return True
 
-    def time_remaining(self) -> float | None:  # pragma: no cover
+    def time_remaining(self) -> float:  # pragma: no cover
         """Sin limite de tiempo en tests."""
-        return None
+        return -1.0
 
 
 class _AbortError(Exception):
@@ -130,17 +131,11 @@ def servicer(
     contra get_engine(), que es idempotente y no afecta los tests.
     """
     svc = OrderServicer()
-    svc._create = CreateOrderService(  # type: ignore[attr-defined]
-        memory_repo, memory_chars, fake_notifier, fake_event_bus
-    )
-    svc._get = GetOrderService(memory_repo)  # type: ignore[attr-defined]
-    svc._list = ListOrdersService(memory_repo)  # type: ignore[attr-defined]
-    svc._confirm = ConfirmOrderService(  # type: ignore[attr-defined]
-        memory_repo, fake_notifier, fake_event_bus
-    )
-    svc._cancel = CancelOrderService(  # type: ignore[attr-defined]
-        memory_repo, fake_notifier, fake_event_bus
-    )
+    svc._create = CreateOrderService(memory_repo, memory_chars, fake_notifier, fake_event_bus)
+    svc._get = GetOrderService(memory_repo)
+    svc._list = ListOrdersService(memory_repo)
+    svc._confirm = ConfirmOrderService(memory_repo, fake_notifier, fake_event_bus)
+    svc._cancel = CancelOrderService(memory_repo, fake_notifier, fake_event_bus)
     return svc
 
 
