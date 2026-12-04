@@ -8,7 +8,7 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 
 ### ¿Qué hace?
 
-- Expone una **API REST** con 7 endpoints (crear/listar/obtener/confirmar/cancelar órdenes)
+- Expone una **API REST** con 8 endpoints (crear/listar/obtener/confirmar/cancelar órdenes)
 - Consume la **API pública de Rick and Morty** para validar personajes y calcular precios
 - Persiste en **SQLite** (fácil de cambiar a PostgreSQL)
 - Aplica **migraciones reproducibles** con Alembic
@@ -24,7 +24,7 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 | Commits | 35+ |
 | Tests | **178** |
 | Cobertura | **93%** |
-| Endpoints | **7** |
+| Endpoints | **8** |
 | Módulos de dominio | 5 (value_objects, errors, events, character, order) |
 | Casos de uso | 5 (create, get, list, confirm, cancel) |
 | Puertos (interfaces) | 4 (OrderRepository, CharacterRepository, Notifier, EventBus) |
@@ -245,7 +245,7 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 - `api_app.py`: app FastAPI + CORS + lifespan
 
 **API funcionando end-to-end**
-- 7 endpoints probados contra la API real de Rick and Morty
+- 8 endpoints probados contra la API real de Rick and Morty
 - Persistencia en SQLite
 - Crear, listar, obtener, confirmar y cancelar ordenes
 
@@ -557,7 +557,7 @@ Salida esperada: orden creada, total, 1 notificación, `[OrderCreated]`.
     cd 05_proyecto_final/rickmorty_orders
     poetry run uvicorn rickmorty_orders.infrastructure.api_app:app --reload --port 8000
 
-Abrir: http://localhost:8000/docs (ver los 7 endpoints)
+Abrir: http://localhost:8000/docs (ver los 8 endpoints)
 
 En **otra terminal**, probar con curl:
 
