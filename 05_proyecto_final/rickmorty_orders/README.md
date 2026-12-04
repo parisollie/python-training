@@ -249,20 +249,30 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 - Persistencia en SQLite
 - Crear, listar, obtener, confirmar y cancelar ordenes
 
-**Testing (FASE 5)**
+**Testing (FASE 5 + Auth JWT)**
+
+Total: **178 tests, 93% cobertura**
+
 - `tests/conftest.py`: fixtures compartidas (engine SQLite, repos, samples)
-- `tests/unit/` (77 tests):
+- `tests/unit/` (86 tests):
   - `test_value_objects.py` (28 tests): Money, Email, OrderId, CharacterId
   - `test_order.py` (28 tests): OrderItem, Order, transiciones, invariantes
   - `test_events.py` (11 tests): DomainEvent, OrderCreated, OrderConfirmed, OrderCancelled
   - `test_character.py` (10 tests): Character, CharacterStatus
+  - `test_security.py` (9 tests): hash bcrypt, create/decode JWT, expiracion
 - `tests/contract/` (26 tests):
   - `test_repository_contract.py` (16 tests): InMemory y SQL cumplen el mismo contrato (LSP)
   - `test_character_repo_contract.py` (10 tests): InMemory y HTTP cumplen el mismo contrato
 - `tests/integration/` (9 tests):
   - `test_rickmorty_client.py`: httpx.MockTransport, retry, 404, fallback
-- `tests/e2e/` (18 tests):
-  - `test_orders_api.py`: TestClient + SQLite en memoria + dependency_overrides
+- `tests/e2e/` (25 tests):
+  - `test_orders_api.py` (18 tests): TestClient + SQLite en memoria + dependency_overrides + fixture auth_headers
+  - `test_auth_api.py` (7 tests): login OK, credenciales invalidas, endpoints protegidos (401)
+- `tests/cli/` (10 tests):
+  - `test_cli.py`: comandos del CLI (health, list, create, confirm, cancel)
+- `tests/grpc/` (22 tests):
+  - `test_converters.py` (6 tests): proto <-> DTO
+  - `test_servicer.py` (16 tests): OrderServicer (5 RPCs) con fakes
 
 **Calidad**
 - ruff: sin errores
@@ -409,8 +419,6 @@ COMANDO:
 - tests/unit/test_security.py (9): hash, verify, create/decode JWT, expiracion.
 - tests/e2e/test_auth_api.py (7): login, credenciales invalidas, endpoints protegidos.
 - tests/e2e/test_orders_api.py (18): actualizado con fixture auth_headers.
-
-
 
 
 Documentacion interactiva:
