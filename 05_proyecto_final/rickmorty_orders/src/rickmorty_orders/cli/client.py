@@ -1,8 +1,11 @@
 """Cliente HTTP del CLI.
 
 Habla con la API del proyecto final (FastAPI) usando httpx.
+Si la variable de entorno CLI_TOKEN esta definida, se envia como
+header Authorization: Bearer <token> en cada request.
 """
 
+import os
 from typing import Any
 
 import httpx
@@ -25,6 +28,11 @@ class ApiClient:
         self.close()
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        token = os.environ.get("CLI_TOKEN")
+        if token:
+            headers = dict(kwargs.pop("headers", {}))
+            headers["Authorization"] = f"Bearer {token}"
+            kwargs["headers"] = headers
         response = self._client.request(method, f"{self.base_url}{path}", **kwargs)
         return response
 

@@ -65,7 +65,7 @@ proyecto integrador usando la API de Rick and Morty y arquitectura hexagonal.
 
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ -q
 
-Salida esperada: `162 passed`.
+Salida esperada: `178 passed`.
 
 ### Laboratorios (uno por uno)
 
