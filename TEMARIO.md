@@ -18,7 +18,7 @@ este repo.
 | **TOTAL** | **20 módulos** | **✅ 100%** |
 
 **Proyecto integrador:** [rickmorty_orders](05_proyecto_final/rickmorty_orders/README.md)
-— 162 tests, 93% cobertura, 7 endpoints REST, 5 RPCs gRPC, 6 comandos CLI.
+— 178 tests, 93% cobertura, 7 endpoints REST, 5 RPCs gRPC, 6 comandos CLI.
 
 ---
 
@@ -569,7 +569,7 @@ puertos/adaptadores, API, pruebas, calidad, CI/CD, seguridad,
 observabilidad, rendimiento y documentación).
 
 **Métricas finales:**
-- 162 tests (93% cobertura)
+- 178 tests (93% cobertura)
 - 7 endpoints REST (FastAPI)
 - 5 RPCs gRPC
 - 6 comandos CLI (Typer)

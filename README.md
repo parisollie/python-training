@@ -55,7 +55,7 @@ proyecto integrador usando la API de Rick and Morty y arquitectura hexagonal.
 - [x] Fase 2 — Dominio
 - [x] Fase 3 — Aplicación
 - [x] Fase 4 — Infraestructura
-- [x] Fase 5 — Testing (162 tests, 93% cobertura)
+- [x] Fase 5 — Testing (178 tests, 93% cobertura)
 - [x] Fase 6 — Alembic + Docker + CI/CD
 - [x] Fase 7 — Auditoría + presentación
 

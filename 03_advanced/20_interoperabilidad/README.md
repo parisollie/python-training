@@ -244,7 +244,7 @@ Salida esperada: `22 passed`.
 | test_converters.py | proto ↔ DTO, email inválido | 6 |
 | test_servicer.py | 5 RPCs (OK + errores) | 16 |
 
-Total en el proyecto: **162 tests** (antes 140, +22 de este módulo).
+Total en el proyecto: **178 tests** (antes 140, +22 de este módulo).
 
 ## Verificación de calidad
 
