@@ -13,7 +13,7 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 - Persiste en **SQLite** (fácil de cambiar a PostgreSQL)
 - Aplica **migraciones reproducibles** con Alembic
 - Corre en **Docker** (imagen multistage, usuario non-root, healthcheck)
-- Pasa **162 tests** con **93% de cobertura**
+- Pasa **178 tests** con **93% de cobertura**
 - Pasa **ruff** y **mypy strict** sin errores
 - Tiene **CI automatizado** en GitHub Actions
 
@@ -22,7 +22,7 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 | Métrica | Valor |
 |---------|-------|
 | Commits | 35+ |
-| Tests | **162** |
+| Tests | **178** |
 | Cobertura | **93%** |
 | Endpoints | **7** |
 | Módulos de dominio | 5 (value_objects, errors, events, character, order) |
@@ -267,7 +267,7 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 **Calidad**
 - ruff: sin errores
 - mypy strict: sin errores (40 archivos)
-- pytest: 162 tests pasando
+- pytest: 178 tests pasando
 - Cobertura: 93%
 
 **Alembic + Docker + CI/CD (FASE 6)**
@@ -334,6 +334,84 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 | GET | `/orders/{id}` | Obtener orden por id |
 | PATCH | `/orders/{id}/confirm` | Confirmar (pending -> confirmed) |
 | PATCH | `/orders/{id}/cancel` | Cancelar (pending/confirmed -> cancelled) |
+
+### Autenticacion (JWT)
+
+La API usa OAuth2 Password Bearer con JWT firmados en HS256.
+Los endpoints de /orders requieren el header Authorization: Bearer <token>.
+
+#### Usuario de demo
+
+| Usuario | Contrasena |
+|---------|------------|
+| demo    | demo123    |
+
+> En produccion, sustituir el usuario en memoria por una tabla users
+> en la DB (con hash bcrypt).
+
+#### Obtener un token (login)
+
+COMANDO:
+    curl -X POST http://localhost:8000/auth/token \
+      -H "Content-Type: application/x-www-form-urlencoded" \
+      -d "username=demo&password=demo123"
+
+RESPUESTA:
+    {"access_token":"eyJhbGciOiJIUzI1NiIs...","token_type":"bearer"}
+
+#### Usar el token
+
+COMANDO:
+    export TOKEN="eyJhbGciOiJIUzI1NiIs..."
+    curl http://localhost:8000/orders/ -H "Authorization: Bearer $TOKEN"
+
+#### En Swagger UI
+
+Abrir http://localhost:8000/docs -> boton Authorize (arriba a la derecha)
+-> demo / demo123 -> Authorize -> Close.
+
+A partir de ahi, todas las llamadas a /orders desde Swagger llevan JWT
+automaticamente.
+
+#### Sin token (debe dar 401)
+
+COMANDO:
+    curl -i http://localhost:8000/orders/
+
+RESPUESTA:
+    HTTP/1.1 401 Unauthorized
+    {"detail":"Not authenticated"}
+
+#### CLI con JWT
+
+El CLI soporta la variable de entorno CLI_TOKEN para mandar el JWT.
+
+COMANDO:
+    TOKEN=$(curl -s -X POST http://localhost:8000/auth/token \
+      -d "username=demo&password=demo123" \
+      | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+
+    export CLI_TOKEN="$TOKEN"
+
+    poetry run rickmorty-orders orders list
+    poetry run rickmorty-orders orders create --email "a@example.com" --character 1
+
+#### Seguridad
+
+- Contrasenas hasheadas con bcrypt (nunca en texto plano).
+- JWT firmados con PyJWT (HS256, 30 min de expiracion).
+- RMO_SECRET_KEY debe rotarse en produccion.
+- La seguridad vive en infraestructura (security.py, api_auth.py);
+  el dominio no conoce nada de tokens.
+
+#### Tests
+
+- tests/unit/test_security.py (9): hash, verify, create/decode JWT, expiracion.
+- tests/e2e/test_auth_api.py (7): login, credenciales invalidas, endpoints protegidos.
+- tests/e2e/test_orders_api.py (18): actualizado con fixture auth_headers.
+
+
+
 
 Documentacion interactiva:
 - Swagger UI: http://localhost:8000/docs
@@ -487,7 +565,7 @@ Detener el servidor con `Ctrl+C`.
 
 ### FASE 5: Testing
 
-    # Todos los tests (162 esperados)
+    # Todos los tests (178 esperados)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ -v
 
     # Solo unit (77 tests rapidos, <0.1s)
@@ -507,7 +585,7 @@ Detener el servidor con `Ctrl+C`.
       --cov=05_proyecto_final/rickmorty_orders/src/rickmorty_orders \
       --cov-report=term-missing
 
-Salida esperada: `162 passed` en ~3s (con cobertura ~93%).
+Salida esperada: `178 passed` en ~3s (con cobertura ~93%).
 
 ### Verificación de calidad (todas las fases)
 
@@ -523,7 +601,7 @@ Salida esperada:
 
 ## Testing
 
-**162 tests, 93% cobertura.**
+**178 tests, 93% cobertura.**
 
 Estructura:
 - `tests/unit/` (77): dominio puro (value objects, order, events, character)
