@@ -8,7 +8,8 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 
 ### ¿Qué hace?
 
-- Expone una **API REST** con 8 endpoints (crear/listar/obtener/confirmar/cancelar órdenes)
+- Expone una **API REST** con 8 endpoints (auth + crear/listar/obtener/confirmar/cancelar órdenes)
+- Protege `/orders` con **JWT** (OAuth2 Password Bearer)
 - Consume la **API pública de Rick and Morty** para validar personajes y calcular precios
 - Persiste en **SQLite** (fácil de cambiar a PostgreSQL)
 - Aplica **migraciones reproducibles** con Alembic
@@ -21,17 +22,17 @@ Proyecto final integrador de la capacitación Python: **servicio de Orders** con
 
 | Métrica | Valor |
 |---------|-------|
-| Commits | 35+ |
+| Commits | 40+ |
 | Tests | **178** |
 | Cobertura | **93%** |
-| Endpoints | **8** |
+| Endpoints | **8** (7 de orders + 1 de auth) |
 | Módulos de dominio | 5 (value_objects, errors, events, character, order) |
 | Casos de uso | 5 (create, get, list, confirm, cancel) |
 | Puertos (interfaces) | 4 (OrderRepository, CharacterRepository, Notifier, EventBus) |
 | Adaptadores | 6 (SQL, HTTP, Console, InMemory x2, Fake) |
 | Migraciones Alembic | 1 |
-| Código fuente | ~1,500 líneas |
-| Código de tests | ~1,800 líneas |
+| Código fuente | ~1,700 líneas |
+| Código de tests | ~2,000 líneas |
 | Imagen Docker | 662 MB (137 MB comprimida) |
 
 ### Arquitectura
@@ -42,6 +43,7 @@ Hexagonal (ports & adapters) con 3 capas concéntricas:
     (adaptadores)        (casos de uso)  (entidades, VOs, puertos)
 
 Regla de dependencia: las dependencias apuntan **hacia dentro**. El dominio **nunca** importa infraestructura.
+La seguridad (JWT, bcrypt) vive en `infrastructure`; el dominio no conoce nada de tokens.
 
 ### Demo en 2 comandos
 
@@ -49,9 +51,14 @@ Regla de dependencia: las dependencias apuntan **hacia dentro**. El dominio **nu
     docker build -f 05_proyecto_final/rickmorty_orders/Dockerfile -t rickmorty-orders:latest .
     docker run -d --name rickmorty -p 8001:8000 rickmorty-orders:latest
 
-    # 2. Probar
+    # 2. Login (obtener JWT)
+    TOKEN=$(curl -s -X POST http://localhost:8001/auth/token \
+      -d "username=demo&password=demo123" | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
+
+    # 3. Health + crear orden con JWT
     curl http://localhost:8001/health
     curl -X POST http://localhost:8001/orders/ \
+      -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: application/json" \
       -d '{"customer_email": "demo@example.com", "items": [{"character_id": 1, "quantity": 1}]}'
 
@@ -59,7 +66,7 @@ Documentación interactiva: http://localhost:8001/docs
 
 ### Stack
 
-Python 3.12 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic · httpx · SQLite · Docker · GitHub Actions · Poetry · pytest · ruff · mypy
+Python 3.12 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic · httpx · SQLite · Docker · GitHub Actions · Poetry · PyJWT · bcrypt · pytest · ruff · mypy
 
 ### Qué demuestra este proyecto
 
@@ -70,11 +77,11 @@ Python 3.12 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic · httpx · SQLi
 - **Repository pattern** con implementaciones intercambiables (SQL / InMemory)
 - **Testing profesional**: unit + contract (LSP) + integration + e2e
 - **CI/CD**: Docker multistage + GitHub Actions
-- **Seguridad**: auditoría con `pip-audit`, usuario non-root, secrets via env vars
+- **Seguridad**: autenticación JWT (OAuth2 Password Bearer), bcrypt, auditoría con `pip-audit`, usuario non-root, secrets via env vars
 
 ## Objetivo
 
-Construir un servicio backend completo y production-ready que demuestre todo lo aprendido en los 15 módulos: desde el dominio puro hasta el delivery (Docker + CI/CD).
+Construir un servicio backend completo y production-ready que demuestre todo lo aprendido en los 15 módulos: desde el dominio puro hasta el delivery (Docker + CI/CD + Auth).
 
 ## Contexto
 
@@ -85,7 +92,7 @@ Este proyecto consume la Rick and Morty API para enriquecer órdenes con informa
 - El servicio consulta la API externa para validar y enriquecer los personajes
 - Se calculan totales (subtotal, tax, total)
 - Se publican eventos de dominio (OrderCreated)
-- Los clientes pueden consultar, confirmar o cancelar sus órdenes
+- Los clientes pueden consultar, confirmar o cancelar sus órdenes (con JWT)
 
 ## Stack
 
@@ -94,6 +101,7 @@ Este proyecto consume la Rick and Morty API para enriquecer órdenes con informa
 | Lenguaje | Python 3.12 |
 | Gestión de deps | Poetry 2.5.1 |
 | API | FastAPI 0.143.x + Uvicorn |
+| Auth | PyJWT 2.15.x + bcrypt + OAuth2PasswordBearer |
 | Dominio | Dataclasses + Value Objects + Protocol |
 | Validación | Pydantic 2.14.x |
 | Persistencia | SQLAlchemy 2.x + Alembic |
@@ -110,7 +118,8 @@ Arquitectura hexagonal / ports & adapters con tres capas concéntricas:
 
     +------------------------------------------------------+
     |                   INFRASTRUCTURE                     |
-    |  (FastAPI, SQLAlchemy, httpx, Alembic, Settings)     |
+    |  (FastAPI, SQLAlchemy, httpx, Alembic, Settings,     |
+    |   Security/JWT)                                      |
     |                                                      |
     |  +-----------------------------------------------+   |
     |  |              APPLICATION                      |   |
@@ -166,40 +175,29 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
     - `infrastructure/` — **ADAPTADORES**
       - `__init__.py`
       - `config.py` — Settings (pydantic-settings)
-      - `api/` — FastAPI
-        - `app.py`
-        - `dependencies.py`
-        - `routers/`
-          - `orders.py`
-          - `health.py`
-        - `schemas.py`
-      - `persistence/` — SQLAlchemy
-        - `models.py`
-        - `database.py`
-        - `repositories.py`
-      - `external/` — Rick and Morty API
-        - `rickmorty_client.py`
-      - `notifications/`
-        - `console_notifier.py`
+      - `security.py` — JWT + bcrypt + get_current_user
+      - `api_app.py` — FastAPI + CORS + lifespan
+      - `api_auth.py` — router de auth (`/auth/token`)
+      - `api_orders.py` — router de orders (protegido con JWT)
+      - `api_health.py` — router de health
+      - `dependencies.py` — wiring de FastAPI
+      - `persistence.py` — SQLAlchemy engine + Base
+      - `orm_models.py` — OrderModel, OrderItemModel
+      - `sql_repositories.py` — SQLOrderRepository
+      - `rickmorty_client.py` — cliente httpx
+      - `console_notifier.py` — notifier
+      - `event_bus.py` — InMemoryEventBus
+      - `in_memory.py` — repositorios en memoria
+    - `cli/` — CLI con Typer
+    - `grpc/` — stubs + servicer + client gRPC
 - `tests/`
-  - `__init__.py`
   - `conftest.py` — fixtures compartidas
-  - `unit/` — dominio puro
-    - `__init__.py`
-    - `test_value_objects.py`
-    - `test_order.py`
-    - `test_events.py`
+  - `unit/` — dominio puro + security
   - `contract/` — adaptadores cumplen puertos
-    - `__init__.py`
-    - `test_repository_contract.py`
-    - `test_character_repo_contract.py`
-  - `integration/` — con SQLite, HTTP mock, etc.
-    - `__init__.py`
-    - `test_sql_repository.py`
-    - `test_rickmorty_client.py`
-  - `e2e/` — flujo completo con TestClient
-    - `__init__.py`
-    - `test_orders_api.py`
+  - `integration/` — cliente HTTP mock
+  - `e2e/` — flujo completo con TestClient (orders + auth)
+  - `cli/` — tests del CLI
+  - `grpc/` — tests de conversores + servicer
 
 ## Fases del proyecto
 
@@ -212,6 +210,7 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 | 5 | Testing: unit + contract + integration + e2e | ✅ Completada |
 | 6 | Alembic + Docker + CI/CD | ✅ Completada |
 | 7 | Auditoría + presentación | ✅ Completada |
+| 8 | Auth JWT (post-capacitación) | ✅ Completada |
 
 ## Estado actual
 
@@ -233,23 +232,30 @@ Regla de dependencia: infrastructure -> application -> domain. Nunca al revés.
 
 **Infraestructura (FASE 4)**
 - `config.py`: Settings con pydantic-settings (env vars con prefijo `RMO_`)
-- `persistence.py`: SQLAlchemy engine + SessionLocal + Base + get_db
+- `persistence.py`: SQLAlchemy engine + SessionLocal + Base
 - `orm_models.py`: OrderModel, OrderItemModel (SQLAlchemy 2.0)
 - `sql_repositories.py`: SQLOrderRepository (implementa el puerto)
 - `rickmorty_client.py`: RickMortyApiClient (httpx + retry + timeout)
 - `console_notifier.py`: ConsoleNotifier
 - `event_bus.py`: InMemoryEventBus
-- `dependencies.py`: wiring de FastAPI (get_*_service)
-- `api_orders.py`: router de orders (5 endpoints)
-- `api_health.py`: router de health (2 endpoints)
+- `dependencies.py`: wiring de FastAPI
+- `api_orders.py`: router de orders (5 endpoints, protegido con JWT)
+- `api_health.py`: router de health
 - `api_app.py`: app FastAPI + CORS + lifespan
 
-**API funcionando end-to-end**
-- 8 endpoints probados contra la API real de Rick and Morty
-- Persistencia en SQLite
-- Crear, listar, obtener, confirmar y cancelar ordenes
+**Auth JWT (FASE 8 — post-capacitación)**
+- `security.py`: hash bcrypt, crear/validar JWT (PyJWT HS256), `get_current_user`
+- `api_auth.py`: `POST /auth/token` (OAuth2PasswordRequestForm → JWT)
+- `api_orders.py`: protegido con `Depends(get_current_user)`
+- Usuario de demo: `demo` / `demo123`
+- Tests: `test_security.py` (9) + `test_auth_api.py` (7)
 
-**Testing (FASE 5 + Auth JWT)**
+**API funcionando end-to-end**
+- 8 endpoints probados (auth + orders)
+- Persistencia en SQLite
+- Auth JWT verificado con curl + Swagger
+
+**Testing (FASE 5 + FASE 8)**
 
 Total: **178 tests, 93% cobertura**
 
@@ -276,7 +282,7 @@ Total: **178 tests, 93% cobertura**
 
 **Calidad**
 - ruff: sin errores
-- mypy strict: sin errores (40 archivos)
+- mypy strict: sin errores (59 archivos)
 - pytest: 178 tests pasando
 - Cobertura: 93%
 
@@ -294,14 +300,7 @@ Total: **178 tests, 93% cobertura**
 - `.github/workflows/ci.yml`: lint + typecheck + test + build
 - `.env.example` con placeholders (RMO_*)
 
-### Siguiente
-
-**FASE 7: Auditoria + presentacion**
-- pip-audit / safety
-- README final con diagramas
-- Presentacion del proyecto
-
-## Modelo de dominio (borrador)
+## Modelo de dominio
 
 ### Value Objects
 
@@ -322,10 +321,10 @@ Total: **178 tests, 93% cobertura**
 
 ### Estados de Order
 
-    PENDING -> CONFIRMED -> SHIPPED
-        |
-        v
-    CANCELLED
+    PENDING -> CONFIRMED
+        |          |
+        v          v
+    CANCELLED <- CANCELLED
 
 ### Eventos de dominio
 
@@ -335,91 +334,87 @@ Total: **178 tests, 93% cobertura**
 
 ## Endpoints disponibles (FastAPI)
 
-| Método | Ruta | Descripción |
-|--------|------|-------------|
-| GET | `/` | Root |
-| GET | `/health` | Health check |
-| POST | `/orders/` | Crear orden |
-| GET | `/orders/` | Listar ordenes (filtro opcional `?customer_email=`) |
-| GET | `/orders/{id}` | Obtener orden por id |
-| PATCH | `/orders/{id}/confirm` | Confirmar (pending -> confirmed) |
-| PATCH | `/orders/{id}/cancel` | Cancelar (pending/confirmed -> cancelled) |
+| Método | Ruta | Descripción | Auth |
+|--------|------|-------------|------|
+| POST | `/auth/token` | **Login**: devuelve JWT (usuario `demo` / `demo123`) | ❌ |
+| GET | `/` | Root | ❌ |
+| GET | `/health` | Health check | ❌ |
+| POST | `/orders/` | Crear orden | ✅ JWT |
+| GET | `/orders/` | Listar ordenes (filtro `?customer_email=`) | ✅ JWT |
+| GET | `/orders/{id}` | Obtener orden por id | ✅ JWT |
+| PATCH | `/orders/{id}/confirm` | Confirmar (pending → confirmed) | ✅ JWT |
+| PATCH | `/orders/{id}/cancel` | Cancelar (pending/confirmed → cancelled) | ✅ JWT |
 
-### Autenticacion (JWT)
+> Todos los endpoints de `/orders` requieren el header `Authorization: Bearer <token>`.
 
-La API usa OAuth2 Password Bearer con JWT firmados en HS256.
-Los endpoints de /orders requieren el header Authorization: Bearer <token>.
+### Autenticación (JWT)
+
+La API usa **OAuth2 Password Bearer** con **JWT** firmados en **HS256**.
+Los endpoints de `/orders` requieren el header `Authorization: Bearer <token>`.
 
 #### Usuario de demo
 
-| Usuario | Contrasena |
+| Usuario | Contraseña |
 |---------|------------|
-| demo    | demo123    |
+| `demo`  | `demo123`  |
 
-> En produccion, sustituir el usuario en memoria por una tabla users
+> En producción, sustituir el usuario en memoria por una tabla `users`
 > en la DB (con hash bcrypt).
 
 #### Obtener un token (login)
 
-COMANDO:
     curl -X POST http://localhost:8000/auth/token \
       -H "Content-Type: application/x-www-form-urlencoded" \
       -d "username=demo&password=demo123"
 
-RESPUESTA:
+Respuesta:
+
     {"access_token":"eyJhbGciOiJIUzI1NiIs...","token_type":"bearer"}
 
 #### Usar el token
 
-COMANDO:
     export TOKEN="eyJhbGciOiJIUzI1NiIs..."
     curl http://localhost:8000/orders/ -H "Authorization: Bearer $TOKEN"
 
 #### En Swagger UI
 
-Abrir http://localhost:8000/docs -> boton Authorize (arriba a la derecha)
--> demo / demo123 -> Authorize -> Close.
-
-A partir de ahi, todas las llamadas a /orders desde Swagger llevan JWT
-automaticamente.
+Abrir `http://localhost:8000/docs` → botón **Authorize** (arriba a la derecha) → `demo` / `demo123` → **Authorize** → **Close**.
+A partir de ahí, todas las llamadas a `/orders` desde Swagger llevan JWT automáticamente.
 
 #### Sin token (debe dar 401)
 
-COMANDO:
     curl -i http://localhost:8000/orders/
-
-RESPUESTA:
-    HTTP/1.1 401 Unauthorized
-    {"detail":"Not authenticated"}
+    # HTTP/1.1 401 Unauthorized
+    # {"detail":"Not authenticated"}
 
 #### CLI con JWT
 
-El CLI soporta la variable de entorno CLI_TOKEN para mandar el JWT.
+El CLI soporta la variable de entorno `CLI_TOKEN` para mandar el JWT:
 
-COMANDO:
+    # 1. Obtener token
     TOKEN=$(curl -s -X POST http://localhost:8000/auth/token \
       -d "username=demo&password=demo123" \
       | python3 -c "import sys,json;print(json.load(sys.stdin)['access_token'])")
 
+    # 2. Exportarlo
     export CLI_TOKEN="$TOKEN"
 
+    # 3. Usar el CLI
     poetry run rickmorty-orders orders list
     poetry run rickmorty-orders orders create --email "a@example.com" --character 1
 
 #### Seguridad
 
-- Contrasenas hasheadas con bcrypt (nunca en texto plano).
-- JWT firmados con PyJWT (HS256, 30 min de expiracion).
-- RMO_SECRET_KEY debe rotarse en produccion.
-- La seguridad vive en infraestructura (security.py, api_auth.py);
-  el dominio no conoce nada de tokens.
+- Contraseñas hasheadas con **bcrypt** (nunca en texto plano).
+- JWT firmados con **PyJWT** (HS256, 30 min de expiración).
+- `RMO_SECRET_KEY` debe rotarse en producción.
+- La seguridad vive en **infraestructura** (`security.py`, `api_auth.py`); el dominio no conoce nada de tokens.
 
 #### Tests
 
-- tests/unit/test_security.py (9): hash, verify, create/decode JWT, expiracion.
-- tests/e2e/test_auth_api.py (7): login, credenciales invalidas, endpoints protegidos.
-- tests/e2e/test_orders_api.py (18): actualizado con fixture auth_headers.
-
+- `tests/unit/test_security.py` (9): hash, verify, create/decode JWT, expiración.
+- `tests/e2e/test_auth_api.py` (7): login, credenciales inválidas, endpoints protegidos.
+- `tests/e2e/test_orders_api.py` (18): actualizado con fixture `auth_headers`.
 
 Documentacion interactiva:
 - Swagger UI: http://localhost:8000/docs
@@ -439,30 +434,37 @@ Arrancar el servidor:
 
 Probar con curl (desde otra terminal):
 
-    # Health check
+    # 1. Health check
     curl http://localhost:8000/health
 
-    # Crear orden
+    # 2. Login (obtener JWT)
+    curl -X POST http://localhost:8000/auth/token \
+      -H "Content-Type: application/x-www-form-urlencoded" \
+      -d "username=demo&password=demo123"
+
+    # 3. Guardar el token
+    export TOKEN="eyJhbGciOiJIUzI1NiIs..."
+
+    # 4. Crear orden (con token)
     curl -X POST http://localhost:8000/orders/ \
+      -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: application/json" \
       -d '{"customer_email": "paul@example.com", "items": [{"character_id": 1, "quantity": 1}]}'
 
-    # Listar ordenes
-    curl http://localhost:8000/orders/
+    # 5. Listar ordenes (con token)
+    curl http://localhost:8000/orders/ -H "Authorization: Bearer $TOKEN"
 
-    # Confirmar (usar el id devuelto por POST)
-    curl -X PATCH http://localhost:8000/orders/{ID}/confirm
+    # 6. Confirmar (con token)
+    curl -X PATCH http://localhost:8000/orders/{ID}/confirm -H "Authorization: Bearer $TOKEN"
 
-    # Cancelar
-    curl -X PATCH "http://localhost:8000/orders/{ID}/cancel?reason=test"
+    # 7. Cancelar (con token)
+    curl -X PATCH "http://localhost:8000/orders/{ID}/cancel?reason=test" -H "Authorization: Bearer $TOKEN"
 
-Configuracion via variables de entorno (prefijo RMO_):
+Configuracion via variables de entorno (prefijo `RMO_`):
 
     RMO_ENVIRONMENT=production RMO_DEBUG=false poetry run uvicorn ...
 
-    # Ver todas las variables: ver src/rickmorty_orders/infrastructure/config.py
-
-## Verificación paso a paso (fases 1-5)
+## Verificación paso a paso (fases 1-8)
 
 Todos los comandos de abajo se ejecutan **desde la raíz del repo**:
 `/Users/paulfelix/Desktop/python-training` (o donde hayas clonado).
@@ -491,7 +493,7 @@ Salida esperada: la ruta a `src/rickmorty_orders/__init__.py`.
 
     # Value Objects
     print(f'Money: {Money(100.0) + Money(50.0)}')
-    print(f'Email: {Email("  PAUL@Example.COM  ")}')
+    print(f'Email: {Email(\"  PAUL@Example.COM  \")}')
 
     # Entidad Order
     order = Order.create(
@@ -561,13 +563,23 @@ Abrir: http://localhost:8000/docs (ver los 8 endpoints)
 
 En **otra terminal**, probar con curl:
 
+    # Health
     curl http://localhost:8000/health
 
+    # Login
+    curl -X POST http://localhost:8000/auth/token \
+      -H "Content-Type: application/x-www-form-urlencoded" \
+      -d "username=demo&password=demo123"
+
+    # Crear orden (con token)
+    export TOKEN="eyJ..."
     curl -X POST http://localhost:8000/orders/ \
+      -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: application/json" \
       -d '{"customer_email": "paul@example.com", "items": [{"character_id": 1, "quantity": 1}]}'
 
-    curl http://localhost:8000/orders/
+    # Listar (con token)
+    curl http://localhost:8000/orders/ -H "Authorization: Bearer $TOKEN"
 
 Detener el servidor con `Ctrl+C`.
 
@@ -576,7 +588,7 @@ Detener el servidor con `Ctrl+C`.
     # Todos los tests (178 esperados)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ -v
 
-    # Solo unit (77 tests rapidos, <0.1s)
+    # Solo unit (86 tests rapidos, <0.1s)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/unit/ -v
 
     # Solo contract (26 tests)
@@ -585,8 +597,14 @@ Detener el servidor con `Ctrl+C`.
     # Solo integration (9 tests)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/integration/ -v
 
-    # Solo e2e (18 tests)
+    # Solo e2e (25 tests)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/e2e/ -v
+
+    # Solo cli (10 tests)
+    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/cli/ -v
+
+    # Solo grpc (22 tests)
+    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/grpc/ -v
 
     # Con cobertura (93% esperado)
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ \
@@ -612,23 +630,25 @@ Salida esperada:
 **178 tests, 93% cobertura.**
 
 Estructura:
-- `tests/unit/` (77): dominio puro (value objects, order, events, character)
+- `tests/unit/` (86): dominio puro + security
 - `tests/contract/` (26): adaptadores cumplen los puertos (LSP)
 - `tests/integration/` (9): cliente HTTP con MockTransport
-- `tests/e2e/` (18): TestClient con DB en memoria
+- `tests/e2e/` (25): TestClient con DB en memoria (orders + auth)
+- `tests/cli/` (10): CLI con Typer
+- `tests/grpc/` (22): conversores + servicer
 
 Comandos:
 
     # Todos los tests
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ -v
 
-    # Solo unit (dominio puro, rapidos)
-    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/unit/ -v
-
     # Solo un tipo
+    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/unit/ -v
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/contract/ -v
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/integration/ -v
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/e2e/ -v
+    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/cli/ -v
+    poetry run pytest 05_proyecto_final/rickmorty_orders/tests/grpc/ -v
 
     # Con cobertura
     poetry run pytest 05_proyecto_final/rickmorty_orders/tests/ \
@@ -639,10 +659,12 @@ Tipos de tests (piramide):
 
 | Tipo | Cantidad | Velocidad | Dependencias |
 |------|---------:|-----------|--------------|
-| Unit | 77 | ~0.05s | Ninguna |
+| Unit | 86 | ~0.05s | Ninguna |
 | Contract | 26 | ~0.09s | SQLite memoria, MockTransport |
 | Integration | 9 | ~3s | httpx.MockTransport |
-| E2E | 18 | ~0.2s | TestClient + SQLite memoria |
+| E2E | 25 | ~0.2s | TestClient + SQLite memoria |
+| CLI | 10 | ~0.5s | TestClient/httpx |
+| gRPC | 22 | ~0.3s | fakes (sin red) |
 
 ## Alembic (migraciones)
 
@@ -697,32 +719,37 @@ Probar el flujo completo (desde otra terminal):
     # 1. Health check
     curl http://localhost:8001/health
 
-    # 2. Crear una orden (consulta la API real de Rick and Morty)
+    # 2. Login (obtener JWT)
+    curl -X POST http://localhost:8001/auth/token \
+      -H "Content-Type: application/x-www-form-urlencoded" \
+      -d "username=demo&password=demo123"
+
+    # 3. Guardar el token
+    export TOKEN="eyJ..."
+
+    # 4. Crear orden (con JWT)
     curl -X POST http://localhost:8001/orders/ \
+      -H "Authorization: Bearer $TOKEN" \
       -H "Content-Type: application/json" \
       -d '{"customer_email": "paul@example.com", "items": [{"character_id": 1, "quantity": 1}]}'
 
-    # 3. IMPORTANTE: en la respuesta, COPIA el valor de "id"
-    #    (es un UUID como "883e3787-a8e8-4d22-831e-b4a94d72be3d")
-    #    Luego exportalo en la terminal:
-    ORDER_ID="AQUI-PEGA-EL-ID-QUE-COPIASTE"
-
-    #    Verifica que quedo bien:
+    # 5. Guardar ORDER_ID (copiar el "id" de la respuesta)
+    export ORDER_ID="AQUI-PEGA-EL-ID-QUE-COPIASTE"
     echo "ORDER_ID=$ORDER_ID"
 
-    # 4. Listar ordenes
-    curl http://localhost:8001/orders/
+    # 6. Listar ordenes (con JWT)
+    curl http://localhost:8001/orders/ -H "Authorization: Bearer $TOKEN"
 
-    # 5. Obtener una orden por id
-    curl http://localhost:8001/orders/$ORDER_ID
+    # 7. Obtener por id (con JWT)
+    curl http://localhost:8001/orders/$ORDER_ID -H "Authorization: Bearer $TOKEN"
 
-    # 6. Confirmar la orden
-    curl -X PATCH http://localhost:8001/orders/$ORDER_ID/confirm
+    # 8. Confirmar (con JWT)
+    curl -X PATCH http://localhost:8001/orders/$ORDER_ID/confirm -H "Authorization: Bearer $TOKEN"
 
-    # 7. Cancelar la orden
-    curl -X PATCH "http://localhost:8001/orders/$ORDER_ID/cancel?reason=test"
+    # 9. Cancelar (con JWT)
+    curl -X PATCH "http://localhost:8001/orders/$ORDER_ID/cancel?reason=test" -H "Authorization: Bearer $TOKEN"
 
-    # 8. Ver documentacion interactiva
+    # 10. Documentacion interactiva
     # Abrir http://localhost:8001/docs en el navegador
 
 ### Ver logs del contenedor
@@ -874,7 +901,7 @@ Cuando `pip-audit` o Trivy detecten una vulnerabilidad **sin fix disponible**:
 - [x] Testing: unit + contract + integration + e2e; cobertura > 85%
 - [x] Calidad: ruff + mypy strict sin errores
 - [x] CI/CD: pipeline en verde (lint + tests + build)
-- [x] Seguridad: pydantic-settings, pip-audit sin hallazgos críticos
+- [x] Seguridad: pydantic-settings, JWT, bcrypt, pip-audit sin hallazgos críticos
 - [ ] Observabilidad: logging estructurado _(logging estándar, no JSON)_
 - [ ] Rendimiento: endpoints < 200ms p95 _(no medido)_
 - [x] Documentación: README + diagramas
@@ -885,7 +912,9 @@ Cuando `pip-audit` o Trivy detecten una vulnerabilidad **sin fix disponible**:
 - Cosmic Python (arquitectura hexagonal en Python): https://www.cosmicpython.com/
 - Alistair Cockburn — Hexagonal Architecture: https://alistair.cockburn.us/hexagonal-architecture/
 - FastAPI docs: https://fastapi.tiangolo.com/
+- FastAPI Security: https://fastapi.tiangolo.com/tutorial/security/
 - SQLAlchemy 2.0 docs: https://docs.sqlalchemy.org/en/20/
+- PyJWT: https://pyjwt.readthedocs.io/
 
 ## Autor
 
@@ -921,13 +950,18 @@ El comando `rickmorty-orders` queda disponible en el venv.
     poetry run uvicorn rickmorty_orders.infrastructure.api_app:app --port 8000
 
     # Terminal 2: usar el CLI
+    # (si la API exige JWT, exportar CLI_TOKEN primero)
+    export CLI_TOKEN="eyJ..."
+
     poetry run rickmorty-orders health
     poetry run rickmorty-orders orders list
     poetry run rickmorty-orders orders create --email "a@example.com" --character 1
 
 ### Configuración
 
-Variable de entorno `CLI_API_URL` (default: `http://localhost:8000`):
+Variables de entorno:
+- `CLI_API_URL` (default: `http://localhost:8000`)
+- `CLI_TOKEN` (opcional): JWT para autenticarse
 
     CLI_API_URL=http://mi-api.com poetry run rickmorty-orders health
 
