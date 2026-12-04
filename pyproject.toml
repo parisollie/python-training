@@ -31,6 +31,7 @@ urllib3 = "^2.8.0"
 grpcio = "^1.85.0"
 grpcio-tools = "^1.85.0"
 redis = "^8.1.0"
+pyjwt = "^2.15.1"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.16.10"

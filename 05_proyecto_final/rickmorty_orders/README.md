@@ -687,7 +687,7 @@ Variables (todas con prefijo `RMO_`):
 | RMO_DEBUG | true | Modo debug |
 | RMO_DATABASE_URL | sqlite:///./rickmorty_orders.db | URL de la DB |
 | RMO_RICKMORTY_API_URL | https://rickandmortyapi.com/api | API externa |
-| RMO_SECRET_KEY | cambiar-en-produccion | JWT secret (futuro) |
+| RMO_SECRET_KEY | cambiar-en-produccion | JWT secret (firmar/validar tokens HS256) |
 
 **NUNCA** commitear `.env` con valores reales. Ya esta en `.gitignore`.
 
@@ -714,11 +714,11 @@ Salida esperada:
 | Paquete | CVE | Motivo | Acción |
 |---------|-----|--------|--------|
 | `ecdsa 0.19.2` | PYSEC-2026-1325 | Minerva timing attack. El mantenedor considera los ataques de canal lateral fuera de alcance. | Solo en `dev` (via python-jose). No se usa en runtime. |
-| `python-jose 3.5.0` | PYSEC-2026-4298 | Algorithm confusion (CVSS 9.3). Sin fix upstream (proyecto sin mantenimiento). | Solo en `dev` (lab 09). Proyecto final no usa JWT. |
+| `python-jose 3.5.0` | PYSEC-2026-4298 | Algorithm confusion (CVSS 9.3). Sin fix upstream (proyecto sin mantenimiento). | Solo en `dev` (lab 09). El proyecto final usa **PyJWT**, no `python-jose`. |
 
 **Decisión:** ambas dependencias se movieron al grupo `dev` del `pyproject.toml`. El **runtime del proyecto final no las carga**, por lo que no representan un riesgo de seguridad en producción.
 
-Si en el futuro se necesita JWT en producción, se migrará a **`PyJWT`** (mantenida, sin CVEs conocidos).
+**Ya se migró a `PyJWT`** (mantenida, sin CVEs conocidos). El proyecto final lo usa para firmar/validar los JWT de autenticación.
 
 ### Última auditoría
 
@@ -757,7 +757,7 @@ Cuando `pip-audit` o Trivy detecten una vulnerabilidad **sin fix disponible**:
 
 | Paquete | CVE | Severidad | Motivo | Accion |
 |---------|-----|-----------|--------|--------|
-| `python-jose 3.5.0` | CVE-2026-85394 | CRITICAL | Sin fix upstream. Movido al grupo dev. No se usa en runtime. | Migrar a PyJWT si se necesita JWT en prod |
+| `python-jose 3.5.0` | CVE-2026-85394 | CRITICAL | Sin fix upstream. Movido al grupo dev. No se usa en runtime. | Ya migrado a PyJWT (auth JWT usa PyJWT) |
 | `ecdsa 0.19.2` | PYSEC-2026-1325 | HIGH | Minerva timing attack. Sin fix. Dependencia de `python-jose`. | Solo en dev |
 | Paquetes del OS (Debian) | Varios | HIGH/MEDIUM | Imagen base `python:3.12-slim`. No explotables desde el codigo. | Actualizar imagen base mensualmente |
 
@@ -784,7 +784,7 @@ Cuando `pip-audit` o Trivy detecten una vulnerabilidad **sin fix disponible**:
 - [x] Arquitectura: capas separadas, regla de dependencia respetada
 - [x] Dominio: entidades + VOs + invariantes + eventos
 - [x] Puertos y adaptadores: intercambiables, contract tests
-- [ ] API: endpoints documentados, validados, con JWT _(JWT preparado en config, no implementado)_
+- [x] API: endpoints documentados, validados, con JWT (OAuth2 Password Bearer)
 - [x] Testing: unit + contract + integration + e2e; cobertura > 85%
 - [x] Calidad: ruff + mypy strict sin errores
 - [x] CI/CD: pipeline en verde (lint + tests + build)
